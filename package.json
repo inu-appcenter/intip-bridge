@@ -1,6 +1,6 @@
 {
   "name": "@inu-appcenter/intip-bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "intip-mobile-app ↔ inu-portal-web 사이 Zod 스키마 기반 PlatformChannel 브릿지 (공유 단일 소스)",
   "license": "MIT",
   "repository": {
@@ -42,7 +42,7 @@
   "peerDependencies": {
     "react": ">=18",
     "react-native-webview": ">=13",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0 || ^4.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -59,7 +59,7 @@
     "tsup": "^8.3.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0",
-    "zod": "^3.23.8"
+    "zod": "^4.4.3"
   },
   "publishConfig": {
     "@inu-appcenter:registry": "https://npm.pkg.github.com"
