@@ -12,6 +12,11 @@ import { z } from "zod";
  *   - value: event 에 따라 타입이 결정되는 payload
  *   - v:     스키마 버전 (구앱/구웹 공존 시 migration 분기용)
  *   - id:    요청-응답 상관관계용 선택 식별자
+ *
+ * NOTE: 공개 타입(WebToNative/NativeToWeb)은 **구체 union 으로 직접 작성**한다.
+ * `z.infer<typeof Schema>` 로 노출하면 생성된 .d.ts 가 소비자의 zod 메이저
+ * 버전으로 해석되어(예: web=zod4, native=zod3) discriminated union 이 풀리지
+ * 않는 문제가 있다. 스키마와의 일치는 아래 컴파일 타임 가드로 강제한다.
  */
 
 export const PROTOCOL_VERSION = 1 as const;
@@ -39,17 +44,13 @@ export const NavigateToPayload = z.object({
   path: z.string(),
   url: z.string().url(),
 });
-export type NavigateToPayload = z.infer<typeof NavigateToPayload>;
+export type NavigateToPayload = { path: string; url: string };
 
 // ---------------------------------------------------------------------------
-// Web -> Native
+// 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
 
-/**
- * 웹이 네이티브로 보내는 메시지. 기존 intip 브릿지 프로토콜과 event 이름을
- * 그대로 유지하여 마이그레이션 비용을 최소화한다.
- */
-export const WebToNative = z.discriminatedUnion("event", [
+const webToNativeSchema = z.discriminatedUnion("event", [
   // 멀티 웹뷰 스택
   def("navigateTo", NavigateToPayload),
   voidDef("goBack"),
@@ -66,25 +67,57 @@ export const WebToNative = z.discriminatedUnion("event", [
   def("routeChange", z.string()),
   def("jsAlert", z.string()),
 ]);
-export type WebToNative = z.infer<typeof WebToNative>;
-export type WebToNativeEvent = WebToNative["event"];
 
-// ---------------------------------------------------------------------------
-// Native -> Web
-// ---------------------------------------------------------------------------
-
-/**
- * 네이티브가 웹으로 보내는 메시지. 기존에는 injectJavaScript 로 전역 함수를
- * 직접 호출했으나, 이제 동일한 봉투를 ref.postMessage 로 보내 대칭을 맞춘다.
- */
-export const NativeToWeb = z.discriminatedUnion("event", [
+const nativeToWebSchema = z.discriminatedUnion("event", [
   // FCM 토큰 전달 (기존 window.onReceiveFcmToken)
   def("receiveFcmToken", z.string()),
   // 푸시 탭 딥링크 (기존 window.__intipNavigate)
   def("navigate", z.string()),
 ]);
-export type NativeToWeb = z.infer<typeof NativeToWeb>;
+
+// ---------------------------------------------------------------------------
+// 공개 타입 (zod 비의존 구체 union)
+// ---------------------------------------------------------------------------
+
+/** 모든 메시지에 붙는 메타. */
+type Meta = { v?: typeof PROTOCOL_VERSION; id?: string };
+
+/** 웹이 네이티브로 보내는 메시지. */
+export type WebToNative =
+  | ({ event: "navigateTo"; value: NavigateToPayload } & Meta)
+  | ({ event: "goBack"; value?: undefined } & Meta)
+  | ({ event: "loginSuccess"; value?: string } & Meta)
+  | ({ event: "requestAppUpdate"; value?: undefined } & Meta)
+  | ({ event: "openAppSettings"; value?: undefined } & Meta)
+  | ({ event: "requestPermissionSettings"; value?: undefined } & Meta)
+  | ({ event: "logWebDiagnostics"; value: string } & Meta)
+  | ({ event: "onLaunchWebCleanupFinished"; value?: string } & Meta)
+  | ({ event: "routeChange"; value: string } & Meta)
+  | ({ event: "jsAlert"; value: string } & Meta);
+export type WebToNativeEvent = WebToNative["event"];
+
+/** 네이티브가 웹으로 보내는 메시지. */
+export type NativeToWeb =
+  | ({ event: "receiveFcmToken"; value: string } & Meta)
+  | ({ event: "navigate"; value: string } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
+
+// ---------------------------------------------------------------------------
+// 컴파일 타임 drift 가드 — 스키마 추론 타입과 공개 타입이 어긋나면 빌드 실패.
+// (패키지 자체 zod 로 해석되며, 외부로 노출되지 않는다.)
+// ---------------------------------------------------------------------------
+
+type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Assert<T extends true> = T;
+type _AssertWebToNative = Assert<Exact<z.infer<typeof webToNativeSchema>, WebToNative>>;
+type _AssertNativeToWeb = Assert<Exact<z.infer<typeof nativeToWebSchema>, NativeToWeb>>;
+
+// ---------------------------------------------------------------------------
+// 공개 스키마 (값) — 깨끗한 z.ZodType<...> 타입으로 노출해 소비자 zod 결합을 끊는다.
+// ---------------------------------------------------------------------------
+
+export const WebToNative = webToNativeSchema as unknown as z.ZodType<WebToNative>;
+export const NativeToWeb = nativeToWebSchema as unknown as z.ZodType<NativeToWeb>;
 
 // ---------------------------------------------------------------------------
 // 유틸 타입
