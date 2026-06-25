@@ -50,7 +50,7 @@ function createWebTransport(): Transport {
 }
 
 /** 웹 → 네이티브로 보내고, 네이티브 → 웹을 받는 채널. */
-export type WebChannel = PlatformChannel<typeof WebToNative, typeof NativeToWeb>;
+export type WebChannel = PlatformChannel<WebToNative, NativeToWeb>;
 
 /**
  * 웹용 PlatformChannel 을 생성한다.

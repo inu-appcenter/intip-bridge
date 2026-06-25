@@ -14,7 +14,7 @@ import { NativeToWeb, WebToNative } from "../messages";
  */
 
 /** 네이티브 → 웹으로 보내고, 웹 → 네이티브를 받는 채널. */
-export type NativeChannel = PlatformChannel<typeof NativeToWeb, typeof WebToNative>;
+export type NativeChannel = PlatformChannel<NativeToWeb, WebToNative>;
 
 export interface NativeChannelHandle {
   channel: NativeChannel;

@@ -14,17 +14,15 @@ export interface Transport {
   setInbound(onRaw: (raw: string) => void): () => void;
 }
 
-/** discriminated-union 메시지 스키마의 최소 형태. */
-type MessageSchema = z.ZodType<{ event: string; value?: unknown; id?: string; v?: number }>;
+/** 메시지 봉투의 최소 형태. */
+export type Envelope = { event: string; value?: unknown; id?: string; v?: number };
 
-type Inferred<S extends MessageSchema> = z.infer<S>;
-type EventOf<M extends { event: string }> = M["event"];
-type MemberFor<M extends { event: string }, E extends string> = Extract<M, { event: E }>;
-type ValueFor<M extends { event: string; value?: unknown }, E extends string> =
+type MemberFor<M extends Envelope, E extends string> = Extract<M, { event: E }>;
+type ValueFor<M extends Envelope, E extends string> =
   MemberFor<M, E> extends { value?: infer V } ? V : never;
 
 /** send 의 가변 인자: value 가 필수면 [value], 생략 가능하면 [value?]. */
-type SendArgs<M extends { event: string; value?: unknown }, E extends string> =
+type SendArgs<M extends Envelope, E extends string> =
   [ValueFor<M, E>] extends [undefined]
     ? [value?: undefined]
     : undefined extends ValueFor<M, E>
@@ -54,19 +52,22 @@ function tryParse(raw: string): unknown {
 /**
  * 양방향 타입드 메시지 채널.
  *
- * @typeParam Out 이 채널이 *보내는* 메시지 스키마
- * @typeParam In  이 채널이 *받는* 메시지 스키마
+ * @typeParam Out 이 채널이 *보내는* 메시지 유니온 (예: z.infer<typeof WebToNative>)
+ * @typeParam In  이 채널이 *받는* 메시지 유니온
  */
-export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema> {
-  private readonly listeners = new Map<string, Set<(value: any, msg: Inferred<In>) => void>>();
-  private readonly pending = new Map<string, { resolve: (m: Inferred<In>) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+export class PlatformChannel<Out extends Envelope, In extends Envelope> {
+  private readonly listeners = new Map<string, Set<(value: any, msg: any) => void>>();
+  private readonly pending = new Map<
+    string,
+    { resolve: (m: In) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }
+  >();
   private readonly teardown: () => void;
   private readonly requestTimeoutMs: number;
 
   constructor(
     private readonly transport: Transport,
-    private readonly outSchema: Out,
-    private readonly inSchema: In,
+    private readonly outSchema: z.ZodType<Out>,
+    private readonly inSchema: z.ZodType<In>,
     private readonly options: ChannelOptions = {},
   ) {
     this.requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
@@ -74,7 +75,7 @@ export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema
   }
 
   /** event 에 맞는 payload 를 검증 후 전송한다. */
-  send<E extends EventOf<Inferred<Out>>>(event: E, ...args: SendArgs<Inferred<Out>, E>): void {
+  send<E extends Out["event"]>(event: E, ...args: SendArgs<Out, E>): void {
     this.dispatch(event, args[0], undefined);
   }
 
@@ -82,12 +83,9 @@ export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema
    * 요청을 보내고 동일 id 로 돌아오는 응답을 기다린다.
    * 상대편은 핸들러에서 `reply(incoming, ...)` 로 응답한다.
    */
-  request<E extends EventOf<Inferred<Out>>>(
-    event: E,
-    ...args: SendArgs<Inferred<Out>, E>
-  ): Promise<Inferred<In>> {
+  request<E extends Out["event"]>(event: E, ...args: SendArgs<Out, E>): Promise<In> {
     const id = nextId();
-    return new Promise<Inferred<In>>((resolve, reject) => {
+    return new Promise<In>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`[PlatformChannel] request '${String(event)}' timed out`));
@@ -98,26 +96,22 @@ export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema
   }
 
   /** 받은 메시지에 대한 응답을 같은 id 로 돌려보낸다. */
-  reply<E extends EventOf<Inferred<Out>>>(
-    incoming: Inferred<In>,
-    event: E,
-    ...args: SendArgs<Inferred<Out>, E>
-  ): void {
+  reply<E extends Out["event"]>(incoming: In, event: E, ...args: SendArgs<Out, E>): void {
     this.dispatch(event, args[0], incoming.id);
   }
 
   /** event 수신 리스너를 등록한다. 해제 함수를 반환한다. */
-  on<E extends EventOf<Inferred<In>>>(
+  on<E extends In["event"]>(
     event: E,
-    handler: (value: ValueFor<Inferred<In>, E>, msg: MemberFor<Inferred<In>, E>) => void,
+    handler: (value: ValueFor<In, E>, msg: MemberFor<In, E>) => void,
   ): () => void {
     let set = this.listeners.get(event);
     if (!set) {
       set = new Set();
       this.listeners.set(event, set);
     }
-    set.add(handler as (value: any, msg: Inferred<In>) => void);
-    return () => set!.delete(handler as (value: any, msg: Inferred<In>) => void);
+    set.add(handler as (value: any, msg: any) => void);
+    return () => set!.delete(handler as (value: any, msg: any) => void);
   }
 
   /** 채널을 닫고 모든 리스너/inbound 구독을 해제한다. */
@@ -138,7 +132,9 @@ export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema
     const result = this.outSchema.safeParse(envelope);
     if (!result.success) {
       this.options.onError?.(result.error, JSON.stringify(envelope));
-      throw new Error(`[PlatformChannel] outgoing '${event}' failed schema validation: ${result.error.message}`);
+      throw new Error(
+        `[PlatformChannel] outgoing '${event}' failed schema validation: ${result.error.message}`,
+      );
     }
     this.transport.post(JSON.stringify(result.data));
   }
@@ -161,7 +157,7 @@ export class PlatformChannel<Out extends MessageSchema, In extends MessageSchema
       return;
     }
 
-    const msg = result.data as Inferred<In>;
+    const msg = result.data;
 
     if (msg.id) {
       const waiting = this.pending.get(msg.id);
