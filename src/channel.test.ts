@@ -44,6 +44,20 @@ describe("PlatformChannel", () => {
     });
   });
 
+  it("delivers a typed message web -> native (goHome)", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    native.on("goHome", received);
+
+    web.send("goHome", { path: "/home" });
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+    expect(received.mock.calls[0]?.[0]).toEqual({ path: "/home" });
+  });
+
   it("delivers native -> web (receiveFcmToken)", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);

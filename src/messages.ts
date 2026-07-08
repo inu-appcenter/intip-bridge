@@ -46,6 +46,12 @@ export const NavigateToPayload = z.object({
 });
 export type NavigateToPayload = { path: string; url: string };
 
+/** 홈 탭 경로로 복귀 시 전달되는 목표 path (풀 웹뷰 스택 collapse 대상). */
+export const GoHomePayload = z.object({
+  path: z.string(),
+});
+export type GoHomePayload = { path: string };
+
 // ---------------------------------------------------------------------------
 // 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
@@ -54,6 +60,10 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   // 멀티 웹뷰 스택
   def("navigateTo", NavigateToPayload),
   voidDef("goBack"),
+  // 메인 탭(홈) 경로 복귀: 풀 네이티브 스택을 root 로 collapse 후 root 를
+  // 해당 path 로 SPA 이동 — 서브페이지 안에서 홈 이동 시 그 서브페이지
+  // 자신의 웹뷰 안에서 렌더링되는 문제를 막는다.
+  def("goHome", GoHomePayload),
   // 웜 웹뷰 풀: 링크 touchstart 인텐트 (Tier 3)
   def("prewarm", NavigateToPayload),
   // 세션 / 업데이트
@@ -90,6 +100,7 @@ type Meta = { v?: typeof PROTOCOL_VERSION; id?: string };
 export type WebToNative =
   | ({ event: "navigateTo"; value: NavigateToPayload } & Meta)
   | ({ event: "goBack"; value?: undefined } & Meta)
+  | ({ event: "goHome"; value: GoHomePayload } & Meta)
   | ({ event: "prewarm"; value: NavigateToPayload } & Meta)
   | ({ event: "loginSuccess"; value?: string } & Meta)
   | ({ event: "requestAppUpdate"; value?: undefined } & Meta)
