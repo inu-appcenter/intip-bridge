@@ -54,6 +54,8 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   // 멀티 웹뷰 스택
   def("navigateTo", NavigateToPayload),
   voidDef("goBack"),
+  // 웜 웹뷰 풀: 링크 touchstart 인텐트 (Tier 3)
+  def("prewarm", NavigateToPayload),
   // 세션 / 업데이트
   def("loginSuccess", z.string().optional()),
   voidDef("requestAppUpdate"),
@@ -73,6 +75,8 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   def("receiveFcmToken", z.string()),
   // 푸시 탭 딥링크 (기존 window.__intipNavigate)
   def("navigate", z.string()),
+  // 웜 웹뷰 풀: parked 인스턴스 suspend(false)/resume(true) (Tier 3)
+  def("setActive", z.boolean()),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -86,6 +90,7 @@ type Meta = { v?: typeof PROTOCOL_VERSION; id?: string };
 export type WebToNative =
   | ({ event: "navigateTo"; value: NavigateToPayload } & Meta)
   | ({ event: "goBack"; value?: undefined } & Meta)
+  | ({ event: "prewarm"; value: NavigateToPayload } & Meta)
   | ({ event: "loginSuccess"; value?: string } & Meta)
   | ({ event: "requestAppUpdate"; value?: undefined } & Meta)
   | ({ event: "openAppSettings"; value?: undefined } & Meta)
@@ -99,7 +104,8 @@ export type WebToNativeEvent = WebToNative["event"];
 /** 네이티브가 웹으로 보내는 메시지. */
 export type NativeToWeb =
   | ({ event: "receiveFcmToken"; value: string } & Meta)
-  | ({ event: "navigate"; value: string } & Meta);
+  | ({ event: "navigate"; value: string } & Meta)
+  | ({ event: "setActive"; value: boolean } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
 // ---------------------------------------------------------------------------
