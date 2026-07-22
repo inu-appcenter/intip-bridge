@@ -55,6 +55,11 @@ channel.send("receiveFcmToken", token);
 // <WebView ref={webViewRef} onMessage={onMessage} />
 ```
 
+> `/native` 엔트리는 `react-native-webview`(>=13)를 타입으로만 사용한다. 의도적으로
+> `peerDependencies`에 넣지 않았는데, GitHub Packages 레지스트리가 `peerDependenciesMeta`
+> (optional 플래그)를 메타데이터에서 누락시켜 웹 소비자 설치 시 react-native까지
+> 끌려오기 때문. 네이티브 앱은 `react-native-webview`를 직접 dependency로 설치할 것.
+
 ## 새 메시지 추가
 
 1. `src/messages.ts`의 `WebToNative` 또는 `NativeToWeb` union에 `def("event", payloadSchema)` 추가.
