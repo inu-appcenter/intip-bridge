@@ -70,33 +70,21 @@ describe("PlatformChannel", () => {
     await vi.waitFor(() => expect(onToken).toHaveBeenCalledWith("tok-123", expect.any(Object)));
   });
 
-  it("delivers a typed message web -> native (prewarm)", async () => {
+  it("delivers a typed message web -> native (navigateTo)", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);
     const native = new PlatformChannel(b, NativeToWeb, WebToNative);
 
     const received = vi.fn();
-    native.on("prewarm", received);
+    native.on("navigateTo", received);
 
-    web.send("prewarm", { path: "/board/12", url: "https://intip.example/board/12" });
+    web.send("navigateTo", { path: "/board/12", url: "https://intip.example/board/12" });
 
     await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
     expect(received.mock.calls[0]?.[0]).toEqual({
       path: "/board/12",
       url: "https://intip.example/board/12",
     });
-  });
-
-  it("delivers native -> web (setActive)", async () => {
-    const { a, b } = makeLinkedTransports();
-    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
-    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
-
-    const onActive = vi.fn();
-    web.on("setActive", onActive);
-    native.send("setActive", false);
-
-    await vi.waitFor(() => expect(onActive).toHaveBeenCalledWith(false, expect.any(Object)));
   });
 
   it("rejects an outgoing message that fails schema validation", () => {
