@@ -120,8 +120,12 @@ export type NativeToWebEvent = NativeToWeb["event"];
 
 type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Assert<T extends true> = T;
-type _AssertWebToNative = Assert<Exact<z.infer<typeof webToNativeSchema>, WebToNative>>;
-type _AssertNativeToWeb = Assert<Exact<z.infer<typeof nativeToWebSchema>, NativeToWeb>>;
+// Exported (not bare `type _…`) so consumers that compile this file from source
+// under `noUnusedLocals` (the bridge is vendored as a submodule, not a built
+// package) don't flag these compile-time-only drift guards as unused. They
+// carry no runtime value.
+export type _AssertWebToNative = Assert<Exact<z.infer<typeof webToNativeSchema>, WebToNative>>;
+export type _AssertNativeToWeb = Assert<Exact<z.infer<typeof nativeToWebSchema>, NativeToWeb>>;
 
 // ---------------------------------------------------------------------------
 // 공개 스키마 (값) — 깨끗한 z.ZodType<...> 타입으로 노출해 소비자 zod 결합을 끊는다.
