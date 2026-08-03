@@ -104,6 +104,46 @@ describe("PlatformChannel", () => {
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
   });
 
+  it("delivers a typed message web -> native (syncTokenInfo)", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    native.on("syncTokenInfo", received);
+
+    const tokenInfo = {
+      accessToken: "access-123",
+      accessTokenExpiredTime: "2025-01-22T23:25:47.754",
+      refreshToken: "refresh-456",
+      refreshTokenExpiredTime: "2025-02-22T23:25:47.754",
+    };
+    web.send("syncTokenInfo", tokenInfo);
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+    expect(received.mock.calls[0]?.[0]).toEqual(tokenInfo);
+  });
+
+  it("delivers a typed message native -> web (tokenInfoUpdated)", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    web.on("tokenInfoUpdated", received);
+
+    const tokenInfo = {
+      accessToken: "access-789",
+      accessTokenExpiredTime: "2025-01-23T00:00:00.000",
+      refreshToken: "refresh-999",
+      refreshTokenExpiredTime: "2025-02-23T00:00:00.000",
+    };
+    native.send("tokenInfoUpdated", tokenInfo);
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+    expect(received.mock.calls[0]?.[0]).toEqual(tokenInfo);
+  });
+
   it("supports request/reply correlation by id", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);

@@ -52,6 +52,23 @@ export const GoHomePayload = z.object({
 });
 export type GoHomePayload = { path: string };
 
+/**
+ * 로그인/리프레시로 얻은 JWT 전체 쌍. 웹(TokenInfo)과 네이티브 양쪽에서 이 필드명을
+ * 그대로 재사용해 매핑 없이 통과시킨다. 만료시각은 타임존 없는 naive datetime 문자열.
+ */
+export const TokenInfoPayload = z.object({
+  accessToken: z.string(),
+  accessTokenExpiredTime: z.string(),
+  refreshToken: z.string(),
+  refreshTokenExpiredTime: z.string(),
+});
+export type TokenInfoPayload = {
+  accessToken: string;
+  accessTokenExpiredTime: string;
+  refreshToken: string;
+  refreshTokenExpiredTime: string;
+};
+
 // ---------------------------------------------------------------------------
 // 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
@@ -66,6 +83,8 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   def("goHome", GoHomePayload),
   // 세션 / 업데이트
   def("loginSuccess", z.string().optional()),
+  // JWT 동기화: 로그인 성공 / 401 자동 리프레시 성공 시 네이티브 SecureStore로 미러링.
+  def("syncTokenInfo", TokenInfoPayload),
   voidDef("requestAppUpdate"),
   // OS 설정 화면
   voidDef("openAppSettings"),
@@ -83,6 +102,8 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   def("receiveFcmToken", z.string()),
   // 푸시 탭 딥링크 (기존 window.__intipNavigate)
   def("navigate", z.string()),
+  // 네이티브 자체 리프레시(백그라운드 FCM 토큰 등록 등) 결과를 웹 store/localStorage에 반영.
+  def("tokenInfoUpdated", TokenInfoPayload),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -98,6 +119,7 @@ export type WebToNative =
   | ({ event: "goBack"; value?: undefined } & Meta)
   | ({ event: "goHome"; value: GoHomePayload } & Meta)
   | ({ event: "loginSuccess"; value?: string } & Meta)
+  | ({ event: "syncTokenInfo"; value: TokenInfoPayload } & Meta)
   | ({ event: "requestAppUpdate"; value?: undefined } & Meta)
   | ({ event: "openAppSettings"; value?: undefined } & Meta)
   | ({ event: "requestPermissionSettings"; value?: undefined } & Meta)
@@ -110,7 +132,8 @@ export type WebToNativeEvent = WebToNative["event"];
 /** 네이티브가 웹으로 보내는 메시지. */
 export type NativeToWeb =
   | ({ event: "receiveFcmToken"; value: string } & Meta)
-  | ({ event: "navigate"; value: string } & Meta);
+  | ({ event: "navigate"; value: string } & Meta)
+  | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
 // ---------------------------------------------------------------------------
