@@ -69,6 +69,18 @@ export type TokenInfoPayload = {
   refreshTokenExpiredTime: string;
 };
 
+/**
+ * 멀티 웹뷰 간 임의의 상태 동기화 페이로드(zustand 스토어 스냅샷, 쿼리 캐시
+ * 항목 등). `channel` 은 동기화 채널 식별자(예: "user-store-sync")이고
+ * `payload` 는 JSON 직렬화 가능한 임의의 값이다 — 브릿지는 이 값의 형태를
+ * 해석하지 않고 그대로 중계만 한다.
+ */
+export const BroadcastSyncPayload = z.object({
+  channel: z.string(),
+  payload: z.unknown(),
+});
+export type BroadcastSyncPayload = { channel: string; payload: unknown };
+
 // ---------------------------------------------------------------------------
 // 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
@@ -85,6 +97,10 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   def("loginSuccess", z.string().optional()),
   // JWT 동기화: 로그인 성공 / 401 자동 리프레시 성공 시 네이티브 SecureStore로 미러링.
   def("syncTokenInfo", TokenInfoPayload),
+  // 멀티 웹뷰 상태 동기화: 이 웹뷰가 보낸 스냅샷을 다른 모든 웹뷰(자신 제외)로
+  // 중계해 달라는 요청. BroadcastChannel API 미지원 환경(예: iOS 15.4 미만
+  // WKWebView)에서의 폴백이자, 지원 환경에서도 이중 전송 경로로 쓰인다.
+  def("relayBroadcastSync", BroadcastSyncPayload),
   voidDef("requestAppUpdate"),
   // OS 설정 화면
   voidDef("openAppSettings"),
@@ -104,6 +120,8 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   def("navigate", z.string()),
   // 네이티브 자체 리프레시(백그라운드 FCM 토큰 등록 등) 결과를 웹 store/localStorage에 반영.
   def("tokenInfoUpdated", TokenInfoPayload),
+  // relayBroadcastSync 로 요청된 스냅샷을 다른 웹뷰(원 발신자 제외)로 전달.
+  def("broadcastSyncMessage", BroadcastSyncPayload),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -120,6 +138,7 @@ export type WebToNative =
   | ({ event: "goHome"; value: GoHomePayload } & Meta)
   | ({ event: "loginSuccess"; value?: string } & Meta)
   | ({ event: "syncTokenInfo"; value: TokenInfoPayload } & Meta)
+  | ({ event: "relayBroadcastSync"; value: BroadcastSyncPayload } & Meta)
   | ({ event: "requestAppUpdate"; value?: undefined } & Meta)
   | ({ event: "openAppSettings"; value?: undefined } & Meta)
   | ({ event: "requestPermissionSettings"; value?: undefined } & Meta)
@@ -133,7 +152,8 @@ export type WebToNativeEvent = WebToNative["event"];
 export type NativeToWeb =
   | ({ event: "receiveFcmToken"; value: string } & Meta)
   | ({ event: "navigate"; value: string } & Meta)
-  | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta);
+  | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta)
+  | ({ event: "broadcastSyncMessage"; value: BroadcastSyncPayload } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
 // ---------------------------------------------------------------------------
