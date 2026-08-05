@@ -104,6 +104,51 @@ describe("PlatformChannel", () => {
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
   });
 
+  it("isolates a throwing handler: siblings still run and the error goes to onError", async () => {
+    const { a, b } = makeLinkedTransports();
+    const onError = vi.fn();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative, { onError });
+
+    const boom = new Error("handler blew up");
+    const first = vi.fn(() => {
+      throw boom;
+    });
+    const second = vi.fn();
+    native.on("goBack", first);
+    native.on("goBack", second);
+
+    web.send("goBack");
+
+    // 먼저 등록된 핸들러가 던져도 뒤의 핸들러는 계속 실행된다.
+    await vi.waitFor(() => expect(second).toHaveBeenCalled());
+    expect(first).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(boom, expect.any(String));
+  });
+
+  it("does not let a handler throw escape handleRaw", () => {
+    // 웹에서 이 디스패치는 네이티브가 주입한 코드 안에서 동기 실행된다.
+    // 예외가 새면 WebKit이 파일명·스택 없는 "Script error." 로 뭉개 디버깅이 불가능해진다.
+    let inbound: ((raw: string) => void) | null = null;
+    const transport: Transport = {
+      post: () => {},
+      setInbound: (cb) => {
+        inbound = cb;
+        return () => (inbound = null);
+      },
+    };
+    const onError = vi.fn();
+    const channel = new PlatformChannel(transport, NativeToWeb, WebToNative, { onError });
+    channel.on("goBack", () => {
+      throw new Error("handler blew up");
+    });
+
+    expect(() =>
+      inbound!(JSON.stringify({ event: "goBack", v: 1 })),
+    ).not.toThrow();
+    expect(onError).toHaveBeenCalled();
+  });
+
   it("delivers a typed message web -> native (syncTokenInfo)", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);
