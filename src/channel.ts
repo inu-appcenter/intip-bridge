@@ -170,6 +170,23 @@ export class PlatformChannel<Out extends Envelope, In extends Envelope> {
     }
 
     const set = this.listeners.get(msg.event);
-    if (set) for (const handler of set) handler(msg.value, msg);
+    if (!set) return;
+
+    // 핸들러는 각각 격리한다. 하나가 던져도 (1) 같은 이벤트를 구독한 나머지
+    // 핸들러는 계속 돌고, (2) 예외가 이 호출 스택 밖으로 새지 않는다.
+    //
+    // (2)가 중요한 이유: 웹 쪽에서 이 디스패치는 네이티브가 주입한 코드 안에서
+    // 동기 실행된다. iOS의 react-native-webview는 postMessage를 injectJavaScript로
+    // 구현하기 때문이다(`window.dispatchEvent(new MessageEvent('message', …))`).
+    // 주입된 코드에는 script origin이 없어서, 거기서 새어 나간 예외를 WebKit은
+    // 파일명·스택·error 객체가 전부 비어 있는 "Script error." 로 뭉갠다. 즉 그대로
+    // 두면 핸들러 버그가 통째로 디버깅 불가능해진다. onError로 실체를 넘긴다.
+    for (const handler of set) {
+      try {
+        handler(msg.value, msg);
+      } catch (error) {
+        this.options.onError?.(error, raw);
+      }
+    }
   }
 }
