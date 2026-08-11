@@ -201,4 +201,31 @@ describe("PlatformChannel", () => {
     const res = await web.request("requestAppUpdate");
     expect(res).toMatchObject({ event: "navigate", value: "/updated" });
   });
+
+  it("round-trips checkBack -> backResult with the request's id", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    // 웹: 닫을 오버레이가 있으면 소비했다고 응답한다.
+    web.on("checkBack", (_value, msg) => {
+      web.reply(msg, "backResult", { handled: true });
+    });
+
+    const res = await native.request("checkBack");
+    expect(res).toMatchObject({ event: "backResult", value: { handled: true } });
+  });
+
+  it("delivers backResult(handled: false) so native can pop the screen", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    web.on("checkBack", (_value, msg) => {
+      web.reply(msg, "backResult", { handled: false });
+    });
+
+    const res = await native.request("checkBack");
+    expect(res).toMatchObject({ event: "backResult", value: { handled: false } });
+  });
 });
