@@ -81,6 +81,19 @@ export const BroadcastSyncPayload = z.object({
 });
 export type BroadcastSyncPayload = { channel: string; payload: unknown };
 
+/**
+ * `checkBack` 요청에 대한 웹의 응답.
+ *
+ * `handled: true`  — 웹이 뒤로가기를 소비했다(오버레이/모달을 닫았거나 SPA
+ *                    히스토리를 한 칸 되돌렸다). 네이티브는 아무것도 하지 않는다.
+ * `handled: false` — 웹에 되돌릴 것이 없다. 네이티브가 이 웹뷰를 pop 한다
+ *                    (root 웹뷰라면 "한 번 더 누르면 종료").
+ */
+export const BackResultPayload = z.object({
+  handled: z.boolean(),
+});
+export type BackResultPayload = { handled: boolean };
+
 // ---------------------------------------------------------------------------
 // 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
@@ -93,6 +106,9 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   // 해당 path 로 SPA 이동 — 서브페이지 안에서 홈 이동 시 그 서브페이지
   // 자신의 웹뷰 안에서 렌더링되는 문제를 막는다.
   def("goHome", GoHomePayload),
+  // 네이티브가 보낸 `checkBack` 에 대한 응답. `channel.reply()` 로 같은 id 를
+  // 달아 돌려보내므로 네이티브의 `request("checkBack")` 이 이 값으로 resolve 된다.
+  def("backResult", BackResultPayload),
   // 세션 / 업데이트
   def("loginSuccess", z.string().optional()),
   // JWT 동기화: 로그인 성공 / 401 자동 리프레시 성공 시 네이티브 SecureStore로 미러링.
@@ -122,6 +138,11 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   def("tokenInfoUpdated", TokenInfoPayload),
   // relayBroadcastSync 로 요청된 스냅샷을 다른 웹뷰(원 발신자 제외)로 전달.
   def("broadcastSyncMessage", BroadcastSyncPayload),
+  // 뒤로가기 위임(Android 시스템 백). 네이티브는 스스로 판단하지 않고 이 요청을
+  // 웹으로 보내, 웹이 닫을 오버레이/되돌릴 SPA 히스토리를 가졌는지 물어본다.
+  // 웹은 `backResult` 로 응답한다 — 응답이 없으면(웹 정지/로딩 중) 네이티브가
+  // 자체 타임아웃 후 폴백 처리한다.
+  voidDef("checkBack"),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -136,6 +157,7 @@ export type WebToNative =
   | ({ event: "navigateTo"; value: NavigateToPayload } & Meta)
   | ({ event: "goBack"; value?: undefined } & Meta)
   | ({ event: "goHome"; value: GoHomePayload } & Meta)
+  | ({ event: "backResult"; value: BackResultPayload } & Meta)
   | ({ event: "loginSuccess"; value?: string } & Meta)
   | ({ event: "syncTokenInfo"; value: TokenInfoPayload } & Meta)
   | ({ event: "relayBroadcastSync"; value: BroadcastSyncPayload } & Meta)
@@ -153,7 +175,8 @@ export type NativeToWeb =
   | ({ event: "receiveFcmToken"; value: string } & Meta)
   | ({ event: "navigate"; value: string } & Meta)
   | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta)
-  | ({ event: "broadcastSyncMessage"; value: BroadcastSyncPayload } & Meta);
+  | ({ event: "broadcastSyncMessage"; value: BroadcastSyncPayload } & Meta)
+  | ({ event: "checkBack"; value?: undefined } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
 // ---------------------------------------------------------------------------
