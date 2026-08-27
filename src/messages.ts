@@ -110,6 +110,10 @@ export type BackResultPayload = { handled: boolean };
 // ---------------------------------------------------------------------------
 
 const webToNativeSchema = z.discriminatedUnion("event", [
+  // The web has installed its NativeToWeb subscriptions. Native must wait for
+  // this acknowledgement before sending one-shot events such as
+  // `notificationOpened`, which cannot be replayed after an early postMessage.
+  voidDef("bridgeReady"),
   // 멀티 웹뷰 스택
   def("navigateTo", NavigateToPayload),
   voidDef("goBack"),
@@ -168,6 +172,7 @@ type Meta = { v?: typeof PROTOCOL_VERSION; id?: string };
 
 /** 웹이 네이티브로 보내는 메시지. */
 export type WebToNative =
+  | ({ event: "bridgeReady"; value?: undefined } & Meta)
   | ({ event: "navigateTo"; value: NavigateToPayload } & Meta)
   | ({ event: "goBack"; value?: undefined } & Meta)
   | ({ event: "goHome"; value: GoHomePayload } & Meta)

@@ -27,6 +27,18 @@ function makeLinkedTransports() {
 }
 
 describe("PlatformChannel", () => {
+  it("delivers web -> native bridgeReady without a payload", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    native.on("bridgeReady", received);
+    web.send("bridgeReady");
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+  });
+
   it("delivers a typed message web -> native with validated payload", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);
