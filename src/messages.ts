@@ -82,6 +82,17 @@ export const BroadcastSyncPayload = z.object({
 export type BroadcastSyncPayload = { channel: string; payload: unknown };
 
 /**
+ * A push notification was opened in the native shell. The server's FCM data
+ * payload carries the shared `fcmMessageId`; the authenticated web client
+ * uses it to mark that member's notification inbox row as read.
+ */
+export const NotificationOpenedPayload = z.object({
+  fcmMessageId: z.number().int().positive().optional(),
+  path: z.string().optional(),
+});
+export type NotificationOpenedPayload = { fcmMessageId?: number; path?: string };
+
+/**
  * `checkBack` 요청에 대한 웹의 응답.
  *
  * `handled: true`  — 웹이 뒤로가기를 소비했다(오버레이/모달을 닫았거나 SPA
@@ -138,6 +149,9 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   def("tokenInfoUpdated", TokenInfoPayload),
   // relayBroadcastSync 로 요청된 스냅샷을 다른 웹뷰(원 발신자 제외)로 전달.
   def("broadcastSyncMessage", BroadcastSyncPayload),
+  // 푸시 알림을 탭해 앱으로 진입했음을 알린다. 웹은 fcmMessageId로 읽음 처리와
+  // 알림함/배지를 갱신한다.
+  def("notificationOpened", NotificationOpenedPayload),
   // 뒤로가기 위임(Android 시스템 백). 네이티브는 스스로 판단하지 않고 이 요청을
   // 웹으로 보내, 웹이 닫을 오버레이/되돌릴 SPA 히스토리를 가졌는지 물어본다.
   // 웹은 `backResult` 로 응답한다 — 응답이 없으면(웹 정지/로딩 중) 네이티브가
@@ -176,6 +190,7 @@ export type NativeToWeb =
   | ({ event: "navigate"; value: string } & Meta)
   | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta)
   | ({ event: "broadcastSyncMessage"; value: BroadcastSyncPayload } & Meta)
+  | ({ event: "notificationOpened"; value: NotificationOpenedPayload } & Meta)
   | ({ event: "checkBack"; value?: undefined } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 

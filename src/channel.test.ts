@@ -70,6 +70,19 @@ describe("PlatformChannel", () => {
     await vi.waitFor(() => expect(onToken).toHaveBeenCalledWith("tok-123", expect.any(Object)));
   });
 
+  it("delivers native -> web notificationOpened with the FCM message id", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    web.on("notificationOpened", received);
+    native.send("notificationOpened", { fcmMessageId: 1234, path: "/posts/55" });
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+    expect(received.mock.calls[0]?.[0]).toEqual({ fcmMessageId: 1234, path: "/posts/55" });
+  });
+
   it("delivers a typed message web -> native (navigateTo)", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);
