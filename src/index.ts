@@ -10,4 +10,4 @@
  */
 export * from "./messages";
 export { PlatformChannel } from "./channel";
-export type { Transport, ChannelOptions } from "./channel";
+export type { Transport, ChannelOptions, RequestOptions } from "./channel";

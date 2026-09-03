@@ -36,6 +36,12 @@ export interface ChannelOptions {
   requestTimeoutMs?: number;
 }
 
+/** `requestWithOptions()` 호출별 옵션. */
+export interface RequestOptions {
+  /** 이 호출에 한해 기본 requestTimeoutMs(10s) 를 override 한다. */
+  timeoutMs?: number;
+}
+
 let __idSeq = 0;
 function nextId(): string {
   __idSeq = (__idSeq + 1) % Number.MAX_SAFE_INTEGER;
@@ -84,14 +90,45 @@ export class PlatformChannel<Out extends Envelope, In extends Envelope> {
    * 상대편은 핸들러에서 `reply(incoming, ...)` 로 응답한다.
    */
   request<E extends Out["event"]>(event: E, ...args: SendArgs<Out, E>): Promise<In> {
+    return this.requestInternal(event, args[0], undefined);
+  }
+
+  /**
+   * `request()` 와 동일하지만 이 호출 한정으로 기본 타임아웃(10s)을
+   * override 한다 — OS 공유 시트처럼 사용자 응답을 기다려야 해서 훨씬
+   * 오래 걸릴 수 있는 요청(`share`)을 위한 것.
+   *
+   * `options` 를 payload 뒤가 아니라 앞(2번째 고정 위치)에 둔 것은 의도적
+   * 설계 결정이다: `request()` 처럼 트레일링 가변인자로 넣으면 `SendArgs`
+   * 가 이벤트마다 `[]` | `[V?]` | `[V]` 로 달라져서, 런타임에 마지막 인자가
+   * payload 인지 options 인지 배열 길이만으로는 안전하게 구분할 수 없는
+   * 경우가 생긴다(예: payload 가 optional 인 이벤트를 인자 1개로 호출한 경우
+   * 그 1개가 값인지 options인지 스키마 없이는 판별 불가). options 를 고정
+   * 위치에 두면 이 모호함이 타입/런타임 양쪽에서 애초에 발생하지 않는다.
+   * 기존 request() 시그니처/호출부는 전혀 건드리지 않는다.
+   */
+  requestWithOptions<E extends Out["event"]>(
+    event: E,
+    options: RequestOptions,
+    ...args: SendArgs<Out, E>
+  ): Promise<In> {
+    return this.requestInternal(event, args[0], options);
+  }
+
+  private requestInternal<E extends Out["event"]>(
+    event: E,
+    value: unknown,
+    options: RequestOptions | undefined,
+  ): Promise<In> {
     const id = nextId();
+    const timeoutMs = options?.timeoutMs ?? this.requestTimeoutMs;
     return new Promise<In>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`[PlatformChannel] request '${String(event)}' timed out`));
-      }, this.requestTimeoutMs);
+      }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.dispatch(event, args[0], id);
+      this.dispatch(event, value, id);
     });
   }
 

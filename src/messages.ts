@@ -105,6 +105,53 @@ export const BackResultPayload = z.object({
 });
 export type BackResultPayload = { handled: boolean };
 
+/** Web Share API(`ShareData`)와 필드명을 맞춘 공유 요청. */
+export const SharePayload = z.object({
+  title: z.string().optional(),
+  text: z.string().optional(),
+  url: z.string().url().optional(),
+  // v1 네이티브는 미지원(`unsupported` 회신). 이미지/파일 공유 확장 슬롯.
+  files: z.array(z.object({ name: z.string(), mimeType: z.string(), src: z.string() })).optional(),
+  /** 안드로이드 chooser 제목 등 플랫폼 힌트. */
+  dialogTitle: z.string().optional(),
+});
+export type SharePayload = {
+  title?: string;
+  text?: string;
+  url?: string;
+  files?: { name: string; mimeType: string; src: string }[];
+  dialogTitle?: string;
+};
+
+/**
+ * `share` 요청에 대한 네이티브의 응답. OS 공유 시트는 사용자가 닫거나 완료할
+ * 때까지 열려 있으므로 이 응답은 기본 request() 타임아웃(10s)보다 훨씬 늦게
+ * 올 수 있다 — 호출측은 `channel.requestWithOptions("share", { timeoutMs: … })`
+ * 로 이 요청에 한해 타임아웃을 늘려야 한다.
+ */
+export const ShareResultPayload = z.object({
+  status: z.enum(["shared", "dismissed", "unsupported", "error"]),
+  activityType: z.string().optional(), // iOS UIActivityType
+  message: z.string().optional(),
+});
+export type ShareResultPayload = {
+  status: "shared" | "dismissed" | "unsupported" | "error";
+  activityType?: string;
+  message?: string;
+};
+
+/**
+ * 네이티브가 지원하는 기능 광고. `bridgeReady` 수신 직후 네이티브가 먼저
+ * 보낸다(웹의 요청 없이) — 웹은 이 값으로 `share` 등 선택적 기능의 가용
+ * 여부를 미리 판단할 수 있다. `protocol` 은 네이티브가 구현한 PROTOCOL_VERSION,
+ * `features` 는 지원하는 이벤트 이름 등의 자유 문자열 목록이다.
+ */
+export const BridgeCapabilitiesPayload = z.object({
+  protocol: z.number(),
+  features: z.array(z.string()),
+});
+export type BridgeCapabilitiesPayload = { protocol: number; features: string[] };
+
 // ---------------------------------------------------------------------------
 // 스키마 (런타임 검증) — 비공개. 공개는 z.ZodType<...> 로 캐스팅해 내보낸다.
 // ---------------------------------------------------------------------------
@@ -142,6 +189,11 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   // 셸이 주입한 옵저버가 보내는 채널
   def("routeChange", z.string()),
   def("jsAlert", z.string()),
+  // OS 공유 시트 요청/응답 메시지. 네이티브는 `shareResult` 를 같은 id 로
+  // 돌려보낸다 — `checkBack`/`backResult` 와 동일한 request/reply 패턴.
+  // 사용자가 시트를 닫을 때까지 걸릴 수 있어 기본 request() 타임아웃(10s)을
+  // 그대로 쓰면 안 된다(`requestWithOptions` 참고).
+  def("share", SharePayload),
 ]);
 
 const nativeToWebSchema = z.discriminatedUnion("event", [
@@ -161,6 +213,10 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   // 웹은 `backResult` 로 응답한다 — 응답이 없으면(웹 정지/로딩 중) 네이티브가
   // 자체 타임아웃 후 폴백 처리한다.
   voidDef("checkBack"),
+  // 웹의 `share` 요청에 대한 응답(같은 id).
+  def("shareResult", ShareResultPayload),
+  // 네이티브 기능 광고. `bridgeReady` 수신 직후 회신.
+  def("bridgeCapabilities", BridgeCapabilitiesPayload),
 ]);
 
 // ---------------------------------------------------------------------------
@@ -186,7 +242,8 @@ export type WebToNative =
   | ({ event: "logWebDiagnostics"; value: string } & Meta)
   | ({ event: "onLaunchWebCleanupFinished"; value?: string } & Meta)
   | ({ event: "routeChange"; value: string } & Meta)
-  | ({ event: "jsAlert"; value: string } & Meta);
+  | ({ event: "jsAlert"; value: string } & Meta)
+  | ({ event: "share"; value: SharePayload } & Meta);
 export type WebToNativeEvent = WebToNative["event"];
 
 /** 네이티브가 웹으로 보내는 메시지. */
@@ -196,7 +253,9 @@ export type NativeToWeb =
   | ({ event: "tokenInfoUpdated"; value: TokenInfoPayload } & Meta)
   | ({ event: "broadcastSyncMessage"; value: BroadcastSyncPayload } & Meta)
   | ({ event: "notificationOpened"; value: NotificationOpenedPayload } & Meta)
-  | ({ event: "checkBack"; value?: undefined } & Meta);
+  | ({ event: "checkBack"; value?: undefined } & Meta)
+  | ({ event: "shareResult"; value: ShareResultPayload } & Meta)
+  | ({ event: "bridgeCapabilities"; value: BridgeCapabilitiesPayload } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
 // ---------------------------------------------------------------------------

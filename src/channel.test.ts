@@ -253,4 +253,99 @@ describe("PlatformChannel", () => {
     const res = await native.request("checkBack");
     expect(res).toMatchObject({ event: "backResult", value: { handled: false } });
   });
+
+  it("round-trips share -> shareResult with the request's id", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    native.on("share", (value, msg) => {
+      expect(value).toEqual({ url: "https://intip.example/board/12", title: "게시글" });
+      native.reply(msg, "shareResult", {
+        status: "shared",
+        activityType: "com.apple.UIKit.activity.Mail",
+      });
+    });
+
+    // share 는 OS 시트 응답을 기다리므로 기본 10s 대신 넉넉한 override 를 준다.
+    const res = await web.requestWithOptions(
+      "share",
+      { timeoutMs: 5 * 60_000 },
+      { url: "https://intip.example/board/12", title: "게시글" },
+    );
+    expect(res).toMatchObject({
+      event: "shareResult",
+      value: { status: "shared", activityType: "com.apple.UIKit.activity.Mail" },
+    });
+  });
+
+  it("delivers native -> web bridgeCapabilities", async () => {
+    const { a, b } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+    const received = vi.fn();
+    web.on("bridgeCapabilities", received);
+    native.send("bridgeCapabilities", { protocol: 1, features: ["share", "checkBack"] });
+
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(1));
+    expect(received.mock.calls[0]?.[0]).toEqual({ protocol: 1, features: ["share", "checkBack"] });
+  });
+
+  it("rejects an outgoing share message with an invalid url", () => {
+    const { a } = makeLinkedTransports();
+    const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+    expect(() => web.send("share", { url: "not-a-url" } as any)).toThrow(/schema validation/);
+  });
+
+  describe("requestWithOptions per-request timeout override", () => {
+    it("does not time out at the default 10s when a longer override is given", async () => {
+      vi.useFakeTimers();
+      try {
+        const { a, b } = makeLinkedTransports();
+        const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+        const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+        // 사용자가 공유 시트를 12초 뒤에 닫았다고 가정 — 기본 10s 라면 이미
+        // reject 되었을 시점이다.
+        native.on("share", (_value, msg) => {
+          setTimeout(() => {
+            native.reply(msg, "shareResult", { status: "dismissed" });
+          }, 12_000);
+        });
+
+        const promise = web.requestWithOptions(
+          "share",
+          { timeoutMs: 60_000 },
+          { url: "https://intip.example" },
+        );
+
+        await vi.advanceTimersByTimeAsync(12_000);
+        const res = await promise;
+        expect(res).toMatchObject({ event: "shareResult", value: { status: "dismissed" } });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects before the default 10s when a short override is given", async () => {
+      vi.useFakeTimers();
+      try {
+        const { a } = makeLinkedTransports();
+        const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+
+        const promise = web.requestWithOptions(
+          "share",
+          { timeoutMs: 2_000 },
+          { url: "https://intip.example" },
+        );
+        const assertion = expect(promise).rejects.toThrow(/timed out/);
+
+        await vi.advanceTimersByTimeAsync(2_001);
+        await assertion;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });
