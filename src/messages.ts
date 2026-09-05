@@ -89,8 +89,17 @@ export type BroadcastSyncPayload = { channel: string; payload: unknown };
 export const NotificationOpenedPayload = z.object({
   fcmMessageId: z.number().int().positive().optional(),
   path: z.string().optional(),
+  notificationType: z.string().optional(),
+  campaignId: z.string().optional(),
+  sentAt: z.string().optional(),
 });
-export type NotificationOpenedPayload = { fcmMessageId?: number; path?: string };
+export type NotificationOpenedPayload = {
+  fcmMessageId?: number;
+  path?: string;
+  notificationType?: string;
+  campaignId?: string;
+  sentAt?: string;
+};
 
 /**
  * `checkBack` 요청에 대한 웹의 응답.
