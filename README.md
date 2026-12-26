@@ -96,6 +96,14 @@ channel.send("receiveFcmToken", token);
   목록이다. 웹은 이 값으로 `share` 같은 선택적 기능의 가용 여부를 요청 전에
   미리 판단할 수 있다.
 
+## 현재 위치
+
+- `getLocation` (web → native, request/reply) — 기기의 현재 위치를 요청한다.
+  네이티브는 이미 허용된 위치 권한만 쓰고 권한 다이얼로그를 띄우지 않는다.
+  `bridgeCapabilities`의 `features`에 `getLocation`이 있을 때만 호출한다.
+- `locationResult` (native → web) — `getLocation` 요청에 대한 응답. 권한이
+  없거나 위치를 얻지 못하면 `coords`가 `null`이다.
+
 ## 새 메시지 추가
 
 1. `src/messages.ts`의 `WebToNative` 또는 `NativeToWeb` union에 `def("event", payloadSchema)` 추가.

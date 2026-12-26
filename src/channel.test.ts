@@ -254,6 +254,22 @@ describe("PlatformChannel", () => {
     expect(res).toMatchObject({ event: "backResult", value: { handled: false } });
   });
 
+  it.each([{ latitude: 37.37469, longitude: 126.6327 }, null])(
+    "round-trips getLocation -> locationResult (%o)",
+    async (coords) => {
+      const { a, b } = makeLinkedTransports();
+      const web = new PlatformChannel(a, WebToNative, NativeToWeb);
+      const native = new PlatformChannel(b, NativeToWeb, WebToNative);
+
+      native.on("getLocation", (_value, msg) => {
+        native.reply(msg, "locationResult", { coords });
+      });
+
+      const res = await web.request("getLocation");
+      expect(res).toMatchObject({ event: "locationResult", value: { coords } });
+    },
+  );
+
   it("round-trips share -> shareResult with the request's id", async () => {
     const { a, b } = makeLinkedTransports();
     const web = new PlatformChannel(a, WebToNative, NativeToWeb);

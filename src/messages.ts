@@ -150,6 +150,18 @@ export type ShareResultPayload = {
 };
 
 /**
+ * `getLocation` 요청에 대한 네이티브의 응답. 네이티브는 이미 허용된 위치 권한만
+ * 쓰고 권한을 새로 요청하지 않는다. 권한이 없거나 지금 위치를 얻지 못하면
+ * `coords` 가 null 이다.
+ */
+export const LocationResultPayload = z.object({
+  coords: z.object({ latitude: z.number(), longitude: z.number() }).nullable(),
+});
+export type LocationResultPayload = {
+  coords: { latitude: number; longitude: number } | null;
+};
+
+/**
  * 네이티브가 지원하는 기능 광고. `bridgeReady` 수신 직후 네이티브가 먼저
  * 보낸다(웹의 요청 없이) — 웹은 이 값으로 `share` 등 선택적 기능의 가용
  * 여부를 미리 판단할 수 있다. `protocol` 은 네이티브가 구현한 PROTOCOL_VERSION,
@@ -203,6 +215,9 @@ const webToNativeSchema = z.discriminatedUnion("event", [
   // 사용자가 시트를 닫을 때까지 걸릴 수 있어 기본 request() 타임아웃(10s)을
   // 그대로 쓰면 안 된다(`requestWithOptions` 참고).
   def("share", SharePayload),
+  // 기기의 현재 위치 요청. 네이티브는 `locationResult` 를 같은 id 로 돌려보낸다.
+  // 권한 다이얼로그를 띄우지 않으므로 화면이 자동으로 호출해도 된다.
+  voidDef("getLocation"),
 ]);
 
 const nativeToWebSchema = z.discriminatedUnion("event", [
@@ -224,6 +239,8 @@ const nativeToWebSchema = z.discriminatedUnion("event", [
   voidDef("checkBack"),
   // 웹의 `share` 요청에 대한 응답(같은 id).
   def("shareResult", ShareResultPayload),
+  // 웹의 `getLocation` 요청에 대한 응답(같은 id).
+  def("locationResult", LocationResultPayload),
   // 네이티브 기능 광고. `bridgeReady` 수신 직후 회신.
   def("bridgeCapabilities", BridgeCapabilitiesPayload),
 ]);
@@ -252,7 +269,8 @@ export type WebToNative =
   | ({ event: "onLaunchWebCleanupFinished"; value?: string } & Meta)
   | ({ event: "routeChange"; value: string } & Meta)
   | ({ event: "jsAlert"; value: string } & Meta)
-  | ({ event: "share"; value: SharePayload } & Meta);
+  | ({ event: "share"; value: SharePayload } & Meta)
+  | ({ event: "getLocation"; value?: undefined } & Meta);
 export type WebToNativeEvent = WebToNative["event"];
 
 /** 네이티브가 웹으로 보내는 메시지. */
@@ -264,6 +282,7 @@ export type NativeToWeb =
   | ({ event: "notificationOpened"; value: NotificationOpenedPayload } & Meta)
   | ({ event: "checkBack"; value?: undefined } & Meta)
   | ({ event: "shareResult"; value: ShareResultPayload } & Meta)
+  | ({ event: "locationResult"; value: LocationResultPayload } & Meta)
   | ({ event: "bridgeCapabilities"; value: BridgeCapabilitiesPayload } & Meta);
 export type NativeToWebEvent = NativeToWeb["event"];
 
